@@ -1,5 +1,7 @@
 # Document Intelligence
 
+**Live demo → [document-intelligence-two.vercel.app](https://document-intelligence-two.vercel.app)**
+
 Upload financial documents (10-Ks, annual reports, contracts) and ask
 natural-language questions. Every answer is grounded in the source text, with
 inline citations that open the exact page of the original PDF and highlight the
@@ -8,8 +10,9 @@ guessing.
 
 ![Screenshot](docs/screenshot.svg)
 
-> The image above is a placeholder — replace `docs/screenshot.svg` with a real
-> screenshot of your running app.
+<!-- The image above is a placeholder — replace docs/screenshot.svg with a real
+     screenshot of the running app for the best first impression. -->
+
 
 ---
 
