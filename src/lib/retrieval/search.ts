@@ -19,6 +19,20 @@ export interface RetrieveOptions {
   topK?: number;
 }
 
+/**
+ * match_chunks() rejects a null filter (it must always be scoped to an
+ * explicit set of document IDs). When the caller didn't ask to scope to
+ * specific documents, resolve "search everything" to every ready
+ * document's id explicitly, so the search scope is still "all ready
+ * documents" -- just spelled out instead of implied by null.
+ */
+async function allReadyDocumentIds(): Promise<string[]> {
+  const rows = await query<{ id: string }>(
+    `select id from documents where status = 'ready'`,
+  );
+  return rows.map((r) => r.id);
+}
+
 /** Embed the question and pull the top-k most similar chunks. */
 export async function retrieve(
   question: string,
@@ -26,7 +40,9 @@ export async function retrieve(
 ): Promise<RetrievedChunk[]> {
   const topK = opts.topK ?? env.RETRIEVAL_TOP_K;
   const filter =
-    opts.documentIds && opts.documentIds.length > 0 ? opts.documentIds : null;
+    opts.documentIds && opts.documentIds.length > 0
+      ? opts.documentIds
+      : await allReadyDocumentIds();
 
   const provider = getEmbeddingProvider();
   const [vector] = await provider.embed([question], "query");

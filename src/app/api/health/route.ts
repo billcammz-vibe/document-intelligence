@@ -4,9 +4,14 @@ import { resolveSsl } from "@/lib/dbSsl.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Lightweight readiness check so the UI can tell the user what to configure. */
+/**
+ * Lightweight readiness check so the UI can tell the user what to configure.
+ * Uses APP_DATABASE_URL (the restricted app_runtime connection) — the same
+ * connection the application itself relies on — not DATABASE_URL, which is
+ * the privileged migration/admin connection the app never touches.
+ */
 export async function GET() {
-  const databaseUrl = process.env.DATABASE_URL;
+  const databaseUrl = process.env.APP_DATABASE_URL;
   let database = false;
   if (databaseUrl) {
     try {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveSsl } from "@/lib/dbSsl.mjs";
+import { resolveSsl, isLocalHost } from "@/lib/dbSsl.mjs";
 
 describe("resolveSsl", () => {
   it("treats localhost as local — no TLS", () => {
@@ -42,5 +42,37 @@ describe("resolveSsl", () => {
 
   it("fails closed to verified TLS on an unparseable connection string", () => {
     expect(resolveSsl("not a url")).toBe(true);
+  });
+});
+
+describe("isLocalHost", () => {
+  it("is true for localhost, 127.0.0.1, and ::1", () => {
+    expect(isLocalHost("postgresql://u:p@localhost:5432/db")).toBe(true);
+    expect(isLocalHost("postgresql://u:p@127.0.0.1:5432/db")).toBe(true);
+    expect(isLocalHost("postgresql://u:p@[::1]:5432/db")).toBe(true);
+  });
+
+  it("is true for a local supabase port even with sslmode=require set", () => {
+    // Unlike resolveSsl, provisioning safety cares only about where the
+    // server is, not the connection's TLS intent.
+    expect(
+      isLocalHost("postgresql://postgres:postgres@127.0.0.1:54342/postgres?sslmode=require"),
+    ).toBe(true);
+  });
+
+  it("is false for a real remote hostname", () => {
+    expect(
+      isLocalHost("postgresql://u:p@aws-0-us-east-1.pooler.supabase.com:6543/postgres"),
+    ).toBe(false);
+  });
+
+  it("is false for a lookalike hostname", () => {
+    expect(isLocalHost("postgresql://u:p@localhost.example.com:5432/db")).toBe(
+      false,
+    );
+  });
+
+  it("is false (never assumed local) on an unparseable connection string", () => {
+    expect(isLocalHost("not a url")).toBe(false);
   });
 });

@@ -7,7 +7,15 @@ import { z } from "zod";
  * (see `requireApiKey`) and surface a clear error if it's missing.
  */
 const schema = z.object({
+  // Privileged connection — schema migrations and role/grant provisioning
+  // only (scripts/migrate.mjs, scripts/provision-app-runtime.mjs). The
+  // running application never uses this; see APP_DATABASE_URL below.
   DATABASE_URL: z.string().optional(),
+
+  // Restricted connection the application pool actually uses — the
+  // app_runtime role, scoped to exactly the tables/function it needs (see
+  // db/migrations and scripts/provision-app-runtime.mjs).
+  APP_DATABASE_URL: z.string().optional(),
 
   ANTHROPIC_API_KEY: z.string().optional(),
   ANTHROPIC_MODEL: z.string().default("claude-sonnet-5"),
@@ -32,6 +40,23 @@ export function requireDatabaseUrl(): string {
     );
   }
   return env.DATABASE_URL;
+}
+
+/**
+ * The connection the running application actually uses. Deliberately does
+ * NOT fall back to DATABASE_URL — that's the privileged migration/admin
+ * connection, and silently using it here would undo the whole point of
+ * having a separate, restricted app_runtime role.
+ */
+export function requireAppDatabaseUrl(): string {
+  if (!env.APP_DATABASE_URL) {
+    throw new Error(
+      "APP_DATABASE_URL is not set. This must be the restricted app_runtime " +
+        "connection string, not DATABASE_URL (which is for migrations/admin " +
+        "scripts only) — see scripts/provision-app-runtime.mjs and .env.example.",
+    );
+  }
+  return env.APP_DATABASE_URL;
 }
 
 export function requireAnthropicKey(): string {

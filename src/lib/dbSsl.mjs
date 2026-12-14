@@ -33,3 +33,21 @@ export function resolveSsl(connectionString) {
   if (sslmode === "require") return true;
   return !LOCAL_HOSTS.has(hostname);
 }
+
+/**
+ * Positive local-connection check, independent of `sslmode` — used as a
+ * safety gate before running any administrative SQL (role creation, grants)
+ * against a connection string, so that an unparseable string or a real
+ * remote host is never mistaken for local. Unlike `resolveSsl` (which lets
+ * `sslmode=require` force verified TLS even on a local hostname),
+ * provisioning safety only cares about *where* the server actually is.
+ */
+export function isLocalHost(connectionString) {
+  try {
+    const hostname = new URL(connectionString).hostname.toLowerCase();
+    return LOCAL_HOSTS.has(hostname);
+  } catch {
+    // Unparseable — cannot positively establish it's local, so it isn't.
+    return false;
+  }
+}

@@ -1,12 +1,15 @@
 import "server-only";
 import { Pool, type PoolClient } from "pg";
-import { requireDatabaseUrl } from "@/lib/env";
+import { requireAppDatabaseUrl } from "@/lib/env";
 import { resolveSsl } from "@/lib/dbSsl.mjs";
 
 // Reuse a single pool across hot reloads in dev.
 const globalForDb = globalThis as unknown as { __pgPool?: Pool };
 
-const connectionString = requireDatabaseUrl();
+// The restricted app_runtime connection — DATABASE_URL (privileged) is for
+// scripts/migrate.mjs and scripts/provision-app-runtime.mjs only, never for
+// the running application pool.
+const connectionString = requireAppDatabaseUrl();
 
 // Local Postgres runs without TLS; hosted providers (Supabase, Neon, …) require
 // it and present a publicly-trusted certificate, so the default
