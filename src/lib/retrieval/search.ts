@@ -1,5 +1,5 @@
 import "server-only";
-import { query, toVectorLiteral } from "@/lib/db";
+import { queryAsUser, toVectorLiteral } from "@/lib/db";
 import { env } from "@/lib/env";
 import { getEmbeddingProvider } from "@/lib/embeddings/index";
 import type { RetrievedChunk } from "@/types";
@@ -27,7 +27,8 @@ export interface RetrieveOptions {
  * a quarantined (owner_id is null) one.
  */
 async function allReadyDocumentIds(ownerId: string): Promise<string[]> {
-  const rows = await query<{ id: string }>(
+  const rows = await queryAsUser<{ id: string }>(
+    ownerId,
     `select id from documents where status = 'ready' and owner_id = $1`,
     [ownerId],
   );
@@ -41,7 +42,8 @@ async function allReadyDocumentIds(ownerId: string): Promise<string[]> {
  * whether it exists or being honored.
  */
 async function ownedDocumentIds(ownerId: string, candidateIds: string[]): Promise<string[]> {
-  const rows = await query<{ id: string }>(
+  const rows = await queryAsUser<{ id: string }>(
+    ownerId,
     `select id from documents where owner_id = $1 and id = any($2::uuid[])`,
     [ownerId, candidateIds],
   );
@@ -70,7 +72,8 @@ export async function retrieve(
   const provider = getEmbeddingProvider();
   const [vector] = await provider.embed([question], "query");
 
-  const rows = await query<MatchRow>(
+  const rows = await queryAsUser<MatchRow>(
+    ownerId,
     `select * from match_chunks($1::vector, $2, $3::uuid[])`,
     [toVectorLiteral(vector), topK, filter],
   );

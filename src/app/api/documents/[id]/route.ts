@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { queryAsUser } from "@/lib/db";
 import { requireUser, unauthorizedResponse } from "@/lib/auth";
 
 export const runtime = "nodejs";
@@ -21,7 +21,8 @@ export async function DELETE(
   try {
     // A nonexistent id and someone else's document both land here as the
     // same 404 -- never confirm which it was.
-    const rows = await query(
+    const rows = await queryAsUser(
+      user.id,
       `delete from documents where id = $1 and owner_id = $2 returning id`,
       [id, user.id],
     );

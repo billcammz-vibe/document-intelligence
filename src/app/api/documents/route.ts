@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { queryAsUser } from "@/lib/db";
 import { rowToSummary } from "@/lib/ingestion/ingest";
 import { requireUser, unauthorizedResponse } from "@/lib/auth";
 
@@ -17,7 +17,8 @@ export async function GET() {
   }
 
   try {
-    const rows = await query(
+    const rows = await queryAsUser(
+      user.id,
       `select * from documents where owner_id = $1 order by created_at desc`,
       [user.id],
     );

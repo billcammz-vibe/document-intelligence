@@ -1,5 +1,5 @@
 import "server-only";
-import { query, withTransaction, toVectorLiteral } from "@/lib/db";
+import { queryAsUser, withTransactionAsUser, toVectorLiteral } from "@/lib/db";
 import { env } from "@/lib/env";
 import { parsePdf } from "@/lib/ingestion/pdf";
 import { chunkPages } from "@/lib/ingestion/chunk";
@@ -41,7 +41,8 @@ export async function ingestPdf(input: {
   bytes: Buffer;
   ownerId: string;
 }): Promise<DocumentSummary> {
-  const [doc] = await query<DocumentRow>(
+  const [doc] = await queryAsUser<DocumentRow>(
+    input.ownerId,
     `insert into documents (name, byte_size, status, owner_id)
      values ($1, $2, 'processing', $3)
      returning *`,
@@ -49,7 +50,8 @@ export async function ingestPdf(input: {
   );
 
   try {
-    await query(
+    await queryAsUser(
+      input.ownerId,
       `insert into document_files (document_id, data) values ($1, $2)`,
       [doc.id, input.bytes],
     );
@@ -57,7 +59,8 @@ export async function ingestPdf(input: {
     const parsed = await parsePdf(new Uint8Array(input.bytes));
 
     for (const p of parsed.pages) {
-      await query(
+      await queryAsUser(
+        input.ownerId,
         `insert into pages (document_id, page, content) values ($1, $2, $3)`,
         [doc.id, p.page, p.content],
       );
@@ -87,7 +90,7 @@ export async function ingestPdf(input: {
       );
     }
 
-    await withTransaction(async (client) => {
+    await withTransactionAsUser(input.ownerId, async (client) => {
       for (let i = 0; i < chunks.length; i += CHUNK_INSERT_BATCH) {
         const slice = chunks.slice(i, i + CHUNK_INSERT_BATCH);
         const values: string[] = [];
@@ -118,14 +121,16 @@ export async function ingestPdf(input: {
       );
     });
 
-    const [updated] = await query<DocumentRow>(
+    const [updated] = await queryAsUser<DocumentRow>(
+      input.ownerId,
       `select * from documents where id = $1`,
       [doc.id],
     );
     return rowToSummary(updated);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Ingestion failed.";
-    const [failed] = await query<DocumentRow>(
+    const [failed] = await queryAsUser<DocumentRow>(
+      input.ownerId,
       `update documents set status = 'error', error = $2 where id = $1 returning *`,
       [doc.id, message],
     );

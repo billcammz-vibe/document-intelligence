@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { queryAsUser } from "@/lib/db";
 import { requireUser, unauthorizedResponse } from "@/lib/auth";
 
 export const runtime = "nodejs";
@@ -21,7 +21,8 @@ export async function GET(
   const { id } = await params;
   try {
     // Same not-found/not-yours collapse as the DELETE route.
-    const rows = await query<{ data: Buffer; name: string }>(
+    const rows = await queryAsUser<{ data: Buffer; name: string }>(
+      user.id,
       `select f.data, d.name
        from document_files f
        join documents d on d.id = f.document_id

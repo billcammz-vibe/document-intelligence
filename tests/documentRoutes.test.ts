@@ -12,7 +12,7 @@ vi.mock("@/lib/auth", async () => {
 
 const queryMock = vi.fn();
 vi.mock("@/lib/db", () => ({
-  query: (...args: unknown[]) => queryMock(...args),
+  queryAsUser: (...args: unknown[]) => queryMock(...args),
 }));
 
 const ingestPdfMock = vi.fn();
@@ -57,7 +57,8 @@ describe("GET /api/documents", () => {
 
     await GET();
 
-    const [sql, params] = queryMock.mock.calls[0];
+    const [ownerId, sql, params] = queryMock.mock.calls[0];
+    expect(ownerId).toBe(USER_A.id);
     expect(sql).toMatch(/owner_id = \$1/);
     expect(params).toEqual([USER_A.id]);
   });
@@ -84,7 +85,8 @@ describe("DELETE /api/documents/[id]", () => {
     });
 
     expect(res.status).toBe(404);
-    const [sql, params] = queryMock.mock.calls[0];
+    const [ownerId, sql, params] = queryMock.mock.calls[0];
+    expect(ownerId).toBe(USER_B.id);
     expect(sql).toMatch(/owner_id = \$2/);
     expect(params).toEqual(["doc-owned-by-a", USER_B.id]);
   });
@@ -123,7 +125,8 @@ describe("GET /api/documents/[id]/file", () => {
     });
 
     expect(res.status).toBe(404);
-    const [sql, params] = queryMock.mock.calls[0];
+    const [ownerId, sql, params] = queryMock.mock.calls[0];
+    expect(ownerId).toBe(USER_B.id);
     expect(sql).toMatch(/d\.owner_id = \$2/);
     expect(params).toEqual(["doc-owned-by-a", USER_B.id]);
   });

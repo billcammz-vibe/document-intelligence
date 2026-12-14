@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // logic -- it never touches a real database or embedding provider.
 const queryMock = vi.fn();
 vi.mock("@/lib/db", () => ({
-  query: (...args: unknown[]) => queryMock(...args),
+  queryAsUser: (...args: unknown[]) => queryMock(...args),
   toVectorLiteral: (values: number[]) => `[${values.join(",")}]`,
 }));
 
@@ -57,11 +57,13 @@ describe("retrieve", () => {
     const result = await retrieve("question", OWNER_A, { documentIds: [READY_DOC_A] });
 
     expect(queryMock).toHaveBeenCalledTimes(2);
-    const [ownSql, ownParams] = queryMock.mock.calls[0];
+    const [ownOwnerId, ownSql, ownParams] = queryMock.mock.calls[0];
+    expect(ownOwnerId).toBe(OWNER_A);
     expect(ownSql).toMatch(/owner_id = \$1/);
     expect(ownParams).toEqual([OWNER_A, [READY_DOC_A]]);
 
-    const [matchSql, matchParams] = queryMock.mock.calls[1];
+    const [matchOwnerId, matchSql, matchParams] = queryMock.mock.calls[1];
+    expect(matchOwnerId).toBe(OWNER_A);
     expect(matchSql).toMatch(/match_chunks/);
     expect(matchParams?.[2]).toEqual([READY_DOC_A]);
     expect(result).toEqual([
@@ -88,7 +90,7 @@ describe("retrieve", () => {
       documentIds: [READY_DOC_A, OTHER_OWNER_DOC],
     });
 
-    const [, matchParams] = queryMock.mock.calls[1];
+    const [, , matchParams] = queryMock.mock.calls[1];
     expect(matchParams?.[2]).toEqual([READY_DOC_A]);
     expect(matchParams?.[2]).not.toContain(OTHER_OWNER_DOC);
   });
@@ -101,12 +103,13 @@ describe("retrieve", () => {
     await retrieve("question", OWNER_A);
 
     expect(queryMock).toHaveBeenCalledTimes(2);
-    const [readySql, readyParams] = queryMock.mock.calls[0];
+    const [readyOwnerId, readySql, readyParams] = queryMock.mock.calls[0];
+    expect(readyOwnerId).toBe(OWNER_A);
     expect(readySql).toMatch(/status = 'ready'/);
     expect(readySql).toMatch(/owner_id = \$1/);
     expect(readyParams).toEqual([OWNER_A]);
 
-    const [matchSql, matchParams] = queryMock.mock.calls[1];
+    const [, matchSql, matchParams] = queryMock.mock.calls[1];
     expect(matchSql).toMatch(/match_chunks/);
     expect(matchParams?.[2]).toEqual([READY_DOC_A, READY_DOC_B]);
   });
@@ -119,7 +122,7 @@ describe("retrieve", () => {
     await retrieve("question", OWNER_A, { documentIds: [] });
 
     expect(queryMock).toHaveBeenCalledTimes(2);
-    const [, matchParams] = queryMock.mock.calls[1];
+    const [, , matchParams] = queryMock.mock.calls[1];
     expect(matchParams?.[2]).toEqual([READY_DOC_A]);
   });
 
@@ -148,14 +151,14 @@ describe("retrieve", () => {
   it("never passes null as the match_chunks filter argument, scoped or unscoped", async () => {
     queryMock.mockResolvedValueOnce([{ id: READY_DOC_A }]).mockResolvedValueOnce([]);
     await retrieve("question", OWNER_A);
-    let matchParams = queryMock.mock.calls[1][1];
+    let matchParams = queryMock.mock.calls[1][2];
     expect(matchParams[2]).not.toBeNull();
     expect(Array.isArray(matchParams[2])).toBe(true);
 
     queryMock.mockReset();
     queryMock.mockResolvedValueOnce([{ id: READY_DOC_B }]).mockResolvedValueOnce([]);
     await retrieve("question", OWNER_A, { documentIds: [READY_DOC_B] });
-    matchParams = queryMock.mock.calls[1][1];
+    matchParams = queryMock.mock.calls[1][2];
     expect(matchParams[2]).not.toBeNull();
     expect(Array.isArray(matchParams[2])).toBe(true);
   });

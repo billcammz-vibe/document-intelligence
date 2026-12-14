@@ -108,6 +108,29 @@ export async function queryAsUser<T = Record<string, unknown>>(
   });
 }
 
+/**
+ * Like `withTransaction`, but first sets `app.current_user_id` for the
+ * transaction (see `queryAsUser`'s doc comment for the full rationale, the
+ * verified empty-string-after-touch Postgres quirk, and the required
+ * `nullif(...)` read pattern — all identical here). Use this instead of
+ * `queryAsUser` when a single ownership-sensitive request needs more than
+ * one statement sharing the same transaction (e.g. a batched insert
+ * followed by an update) — `fn` receives the same client both the context
+ * statement and every statement it issues ran on.
+ */
+export async function withTransactionAsUser<T>(
+  ownerId: string,
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  const parsedOwnerId = ownerIdSchema.parse(ownerId);
+  return withTransaction(async (client) => {
+    await client.query("select set_config('app.current_user_id', $1, true)", [
+      parsedOwnerId,
+    ]);
+    return fn(client);
+  });
+}
+
 /** pgvector wants a bracketed, comma-separated literal: [0.1,0.2,...] */
 export function toVectorLiteral(values: number[]): string {
   return `[${values.join(",")}]`;
