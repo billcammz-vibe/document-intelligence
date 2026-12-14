@@ -44,6 +44,12 @@ export async function retrieve(
       ? opts.documentIds
       : await allReadyDocumentIds();
 
+  // No documents to search (global retrieval with nothing yet marked
+  // ready). match_chunks() requires a non-null filter and an empty uuid[]
+  // would just return zero rows anyway — skip the call (and the embedding
+  // API call) entirely rather than relying on that.
+  if (filter.length === 0) return [];
+
   const provider = getEmbeddingProvider();
   const [vector] = await provider.embed([question], "query");
 
