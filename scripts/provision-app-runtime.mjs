@@ -136,6 +136,20 @@ try {
     `grant execute on function public.match_chunks(vector, integer, uuid[]) to ${ROLE}`,
   );
 
+  console.log("→ Granting execute on current_app_user_id() (RLS helper)…");
+  const { rows: helperExists } = await client.query(
+    `select 1 from pg_proc where proname = 'current_app_user_id'`,
+  );
+  if (helperExists.length > 0) {
+    await client.query(
+      `grant execute on function public.current_app_user_id() to ${ROLE}`,
+    );
+  } else {
+    console.log(
+      "  (current_app_user_id() not yet migrated — skipping; re-run after applying 0004_enable_rls.sql)",
+    );
+  }
+
   console.log("→ Explicitly denying auth/storage schema access (defense in depth)…");
   for (const schema of ["auth", "storage"]) {
     const { rows: schemaExists } = await client.query(

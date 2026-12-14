@@ -37,6 +37,7 @@ try {
       drop table if exists chunks, pages, document_files, documents cascade;
       drop table if exists _migrations cascade;
       drop function if exists match_chunks(vector, integer, uuid[]) cascade;
+      drop function if exists current_app_user_id() cascade;
     `);
   }
 
