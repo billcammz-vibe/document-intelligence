@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { retrieve } from "@/lib/retrieval/search";
 import { generateAnswer } from "@/lib/generation/answer";
+import { requireUser, unauthorizedResponse } from "@/lib/auth";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -12,6 +13,15 @@ const bodySchema = z.object({
 });
 
 export async function POST(req: Request) {
+  let user;
+  try {
+    user = await requireUser();
+  } catch (err) {
+    const res = unauthorizedResponse(err);
+    if (res) return res;
+    throw err;
+  }
+
   let parsed;
   try {
     parsed = bodySchema.parse(await req.json());
@@ -22,7 +32,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const retrieved = await retrieve(parsed.question, {
+    const retrieved = await retrieve(parsed.question, user.id, {
       documentIds: parsed.documentIds,
     });
     const result = await generateAnswer(parsed.question, retrieved);

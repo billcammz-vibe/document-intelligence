@@ -39,12 +39,13 @@ const CHUNK_INSERT_BATCH = 50;
 export async function ingestPdf(input: {
   name: string;
   bytes: Buffer;
+  ownerId: string;
 }): Promise<DocumentSummary> {
   const [doc] = await query<DocumentRow>(
-    `insert into documents (name, byte_size, status)
-     values ($1, $2, 'processing')
+    `insert into documents (name, byte_size, status, owner_id)
+     values ($1, $2, 'processing', $3)
      returning *`,
-    [input.name, input.bytes.byteLength],
+    [input.name, input.bytes.byteLength, input.ownerId],
   );
 
   try {

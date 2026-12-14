@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ingestPdf } from "@/lib/ingestion/ingest";
+import { requireUser, unauthorizedResponse } from "@/lib/auth";
 
 // Ingestion (parse + embed) can take a while for large filings.
 export const runtime = "nodejs";
@@ -8,6 +9,15 @@ export const maxDuration = 300;
 const MAX_BYTES = 32 * 1024 * 1024; // Anthropic's per-request PDF ceiling
 
 export async function POST(req: Request) {
+  let user;
+  try {
+    user = await requireUser();
+  } catch (err) {
+    const res = unauthorizedResponse(err);
+    if (res) return res;
+    throw err;
+  }
+
   let form: FormData;
   try {
     form = await req.formData();
@@ -46,7 +56,7 @@ export async function POST(req: Request) {
     }
 
     const bytes = Buffer.from(await file.arrayBuffer());
-    const summary = await ingestPdf({ name: file.name, bytes });
+    const summary = await ingestPdf({ name: file.name, bytes, ownerId: user.id });
     results.push(summary);
   }
 

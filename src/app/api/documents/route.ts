@@ -1,14 +1,25 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { rowToSummary } from "@/lib/ingestion/ingest";
+import { requireUser, unauthorizedResponse } from "@/lib/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  let user;
+  try {
+    user = await requireUser();
+  } catch (err) {
+    const res = unauthorizedResponse(err);
+    if (res) return res;
+    throw err;
+  }
+
   try {
     const rows = await query(
-      `select * from documents order by created_at desc`,
+      `select * from documents where owner_id = $1 order by created_at desc`,
+      [user.id],
     );
     return NextResponse.json({ documents: rows.map((r) => rowToSummary(r as never)) });
   } catch (err) {

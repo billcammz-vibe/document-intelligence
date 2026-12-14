@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
+import { requireUser, unauthorizedResponse } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -8,14 +9,24 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  let user;
+  try {
+    user = await requireUser();
+  } catch (err) {
+    const res = unauthorizedResponse(err);
+    if (res) return res;
+    throw err;
+  }
+
   const { id } = await params;
   try {
+    // Same not-found/not-yours collapse as the DELETE route.
     const rows = await query<{ data: Buffer; name: string }>(
       `select f.data, d.name
        from document_files f
        join documents d on d.id = f.document_id
-       where f.document_id = $1`,
-      [id],
+       where f.document_id = $1 and d.owner_id = $2`,
+      [id, user.id],
     );
     if (rows.length === 0) {
       return NextResponse.json({ error: "Not found." }, { status: 404 });

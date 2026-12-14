@@ -1,4 +1,5 @@
 import "server-only";
+import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
 export class UnauthorizedError extends Error {
@@ -37,4 +38,17 @@ export async function requireUser(): Promise<AuthenticatedUser> {
   }
 
   return { id: sub };
+}
+
+/**
+ * Converts a requireUser() rejection into the 401 response every route
+ * returns. Any other error is returned as `null` so the caller re-throws
+ * it and its own 500 handling takes over — this only ever recognizes
+ * UnauthorizedError.
+ */
+export function unauthorizedResponse(err: unknown): NextResponse | null {
+  if (err instanceof UnauthorizedError) {
+    return NextResponse.json({ error: err.message }, { status: err.status });
+  }
+  return null;
 }
