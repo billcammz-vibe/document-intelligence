@@ -17,6 +17,14 @@ const schema = z.object({
   // db/migrations and scripts/provision-app-runtime.mjs).
   APP_DATABASE_URL: z.string().optional(),
 
+  // Supabase Auth — the project URL and its public ("publishable") key.
+  // These are intentionally public (NEXT_PUBLIC_*, inlined into the browser
+  // bundle); they authorize nothing on their own without a verified user
+  // session. Never put the service-role/secret key here or anywhere it
+  // could reach browser code.
+  NEXT_PUBLIC_SUPABASE_URL: z.string().optional(),
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().optional(),
+
   ANTHROPIC_API_KEY: z.string().optional(),
   ANTHROPIC_MODEL: z.string().default("claude-sonnet-5"),
 
@@ -57,6 +65,24 @@ export function requireAppDatabaseUrl(): string {
     );
   }
   return env.APP_DATABASE_URL;
+}
+
+export function requireSupabaseUrl(): string {
+  if (!env.NEXT_PUBLIC_SUPABASE_URL) {
+    throw new Error(
+      "NEXT_PUBLIC_SUPABASE_URL is not set — add it to .env.local (see .env.example).",
+    );
+  }
+  return env.NEXT_PUBLIC_SUPABASE_URL;
+}
+
+export function requireSupabasePublishableKey(): string {
+  if (!env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+    throw new Error(
+      "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is not set — add it to .env.local (see .env.example).",
+    );
+  }
+  return env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 }
 
 export function requireAnthropicKey(): string {
