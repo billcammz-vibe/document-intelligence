@@ -1,6 +1,7 @@
 import "server-only";
 import { Pool, type PoolClient } from "pg";
 import { requireDatabaseUrl } from "@/lib/env";
+import { resolveSsl } from "@/lib/dbSsl.mjs";
 
 // Reuse a single pool across hot reloads in dev.
 const globalForDb = globalThis as unknown as { __pgPool?: Pool };
@@ -8,12 +9,10 @@ const globalForDb = globalThis as unknown as { __pgPool?: Pool };
 const connectionString = requireDatabaseUrl();
 
 // Local Postgres runs without TLS; hosted providers (Supabase, Neon, …) require
-// it. We don't pin a CA, which is the norm for these managed poolers.
-const ssl =
-  /\blocalhost\b|\b127\.0\.0\.1\b/.test(connectionString) &&
-  !/sslmode=require/.test(connectionString)
-    ? false
-    : { rejectUnauthorized: false };
+// it and present a publicly-trusted certificate, so the default
+// `rejectUnauthorized: true` (ssl: true) verifies it correctly — no CA pin
+// needed, and disabling verification would defeat TLS's MITM protection.
+const ssl = resolveSsl(connectionString);
 
 export const pool: Pool =
   globalForDb.__pgPool ?? new Pool({ connectionString, ssl, max: 10 });

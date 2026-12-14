@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveSsl } from "@/lib/dbSsl.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,7 +11,10 @@ export async function GET() {
   if (databaseUrl) {
     try {
       const { Client } = await import("pg");
-      const client = new Client({ connectionString: databaseUrl });
+      const client = new Client({
+        connectionString: databaseUrl,
+        ssl: resolveSsl(databaseUrl),
+      });
       await client.connect();
       await client.query("select 1");
       await client.end();

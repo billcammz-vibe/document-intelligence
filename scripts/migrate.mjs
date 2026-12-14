@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { config as loadEnv } from "dotenv";
+import { resolveSsl } from "../src/lib/dbSsl.mjs";
 
 loadEnv({ path: ".env.local" });
 loadEnv({ path: ".env" });
@@ -20,12 +21,12 @@ if (!DATABASE_URL) {
   process.exit(1);
 }
 
-const isLocal =
-  /\blocalhost\b|\b127\.0\.0\.1\b/.test(DATABASE_URL) &&
-  !/sslmode=require/.test(DATABASE_URL);
+// Managed Postgres (Supabase, Neon, …) presents a publicly-trusted certificate,
+// so the default `rejectUnauthorized: true` verifies it correctly — no CA pin
+// needed, and disabling verification would defeat TLS's MITM protection.
 const client = new pg.Client({
   connectionString: DATABASE_URL,
-  ssl: isLocal ? false : { rejectUnauthorized: false },
+  ssl: resolveSsl(DATABASE_URL),
 });
 await client.connect();
 
