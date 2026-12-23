@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import net from "node:net";
-import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
@@ -43,6 +42,9 @@ const SECRET_KEY = process.env.SUPABASE_LOCAL_SECRET_KEY ?? "";
 const DB_HOST = "127.0.0.1";
 const DB_PORT = 54342;
 
+// The password given to scripts/provision-app-runtime.mjs.
+const APP_RUNTIME_PASSWORD = process.env.APP_RUNTIME_PASSWORD ?? "";
+
 function isLocalSupabaseReachable(): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = net.createConnection({ host: DB_HOST, port: DB_PORT, timeout: 500 });
@@ -58,7 +60,10 @@ function isLocalSupabaseReachable(): Promise<boolean> {
   });
 }
 
-const reachable = (await isLocalSupabaseReachable()) && SECRET_KEY.length > 0;
+const reachable =
+  (await isLocalSupabaseReachable()) &&
+  SECRET_KEY.length > 0 &&
+  APP_RUNTIME_PASSWORD.length > 0;
 
 // next/headers' cookies() is swapped for a controllable in-memory jar. The
 // "active" jar is whichever one the test most recently selected via
@@ -105,9 +110,7 @@ vi.mock("@/lib/ingestion/pdf", () => ({
 }));
 
 describe.skipIf(!reachable)("two-user ownership isolation (real local Supabase)", () => {
-  const pw = fs
-    .readFileSync("/private/tmp/claude-501/s/941318475282/scratchpad/di_stage1_pw", "utf8")
-    .trim();
+  const pw = APP_RUNTIME_PASSWORD;
   const ADMIN_URL = `postgresql://postgres:postgres@${DB_HOST}:${DB_PORT}/postgres`;
   const APP_URL = `postgresql://app_runtime:${encodeURIComponent(pw)}@${DB_HOST}:${DB_PORT}/postgres`;
 

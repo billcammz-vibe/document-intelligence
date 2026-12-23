@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import net from "node:net";
-import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 
 // --- Stage 2.5.1: queryAsUser() GUC plumbing, no RLS policies yet ----------
@@ -14,6 +13,9 @@ import { randomUUID } from "node:crypto";
 
 const DB_HOST = "127.0.0.1";
 const DB_PORT = 54342;
+
+// The password given to scripts/provision-app-runtime.mjs.
+const APP_RUNTIME_PASSWORD = process.env.APP_RUNTIME_PASSWORD ?? "";
 
 function isLocalSupabaseReachable(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -30,16 +32,15 @@ function isLocalSupabaseReachable(): Promise<boolean> {
   });
 }
 
-const reachable = await isLocalSupabaseReachable();
+const reachable =
+  (await isLocalSupabaseReachable()) && APP_RUNTIME_PASSWORD.length > 0;
 
 describe.skipIf(!reachable)("queryAsUser (real local Supabase, app_runtime role)", () => {
   let query: (typeof import("@/lib/db"))["query"];
   let queryAsUser: (typeof import("@/lib/db"))["queryAsUser"];
 
   beforeAll(async () => {
-    const pw = fs
-      .readFileSync("/private/tmp/claude-501/s/941318475282/scratchpad/di_stage1_pw", "utf8")
-      .trim();
+    const pw = APP_RUNTIME_PASSWORD;
     process.env.APP_DATABASE_URL = `postgresql://app_runtime:${encodeURIComponent(pw)}@${DB_HOST}:${DB_PORT}/postgres`;
 
     const db = await import("@/lib/db");

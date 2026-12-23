@@ -9,10 +9,12 @@ import { AnswerBubble } from "@/components/AnswerBubble";
 import { CitationsPanel } from "@/components/CitationsPanel";
 import { SourceViewer } from "@/components/SourceViewer";
 import { Spinner } from "@/components/ui/Spinner";
+import { createClient } from "@/lib/supabase/client";
 import type { Citation, DocumentSummary, QueryResult } from "@/types";
 
 const fetcher = async (url: string) => {
   const res = await fetch(url);
+  if (res.status === 401) window.location.replace("/login");
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Request failed");
   return res.json();
 };
@@ -89,6 +91,11 @@ export default function Home() {
     void mutate();
   };
 
+  const signOut = async () => {
+    await createClient().auth.signOut({ scope: "local" });
+    window.location.assign("/login");
+  };
+
   const ask = useCallback(
     async (raw: string) => {
       const q = raw.trim();
@@ -152,11 +159,20 @@ export default function Home() {
             source passages.
           </p>
         </div>
-        {health && (
-          <p className="text-xs text-zinc-400">
-            {health.model} · embeddings: {health.embeddingModel}
-          </p>
-        )}
+        <div className="flex items-center gap-4">
+          {health && (
+            <p className="text-xs text-zinc-400">
+              {health.model} · embeddings: {health.embeddingModel}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            className="text-xs font-medium text-indigo-600 hover:underline"
+          >
+            Sign out
+          </button>
+        </div>
       </header>
 
       {configIssues.length > 0 && (
