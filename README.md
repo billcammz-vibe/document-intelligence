@@ -1,209 +1,110 @@
 # Document Intelligence
 
-Upload financial documents (10-Ks, annual reports, contracts) and ask
-natural-language questions. Every answer is grounded in the source text, with
-inline citations that open the exact page of the original PDF and highlight the
-cited passage. If the answer isn't in the documents, the app says so instead of
-guessing.
+Ask questions about long financial PDFs and get answers with links to the exact page, for anyone who has to check what a report or contract really says.
 
-![Screenshot](docs/screenshot.svg)
+![An answer about net sales, with a numbered citation to page 1 of the PDF](docs/screenshot.png)
 
-> The image above is a placeholder — replace `docs/screenshot.svg` with a real
-> screenshot of your running app.
+Clicking a citation opens the page it came from:
 
----
+![The source page open beside the answer, with the cited passage highlighted](docs/citation.png)
 
-## What it does
+*Real answers from the sample PDF in this repo. The company and its numbers are made up.*
 
-1. **Ingest** — parse each PDF one page at a time (page numbers preserved),
-   split pages into overlapping chunks, embed each chunk, and store the vectors
-   plus `{document, page}` metadata in Postgres/pgvector. The raw PDF bytes are
-   stored in the database too, so there's no object storage or disk to manage.
-2. **Retrieve** — embed the question and pull the top-k most similar chunks with
-   a cosine-distance search, optionally scoped to a subset of documents.
-3. **Generate** — pass each retrieved chunk to Claude as its own `document`
-   block with the **native Citations API** enabled. Claude can only cite text it
-   was given, so citation markers can't be hallucinated. Each returned citation
-   is mapped back to its document name and page.
-4. **Cite** — the answer renders with inline `[n]` chips. The citations panel
-   lists each source with its exact quote and page; clicking one opens the real
-   PDF page in a side panel with the passage highlighted.
+There is no live demo right now. You can run it locally with your own API keys.
 
-## Architecture
+## The problem
 
-```
-                 ┌─────────────┐   PDF bytes + per-page text
-  upload  ─────▶ │  /api/ingest │───────────────────────────────▶  Postgres
-                 └─────────────┘   chunks + embeddings (pgvector)      │
-                       ▲                                               │
-                       │  unpdf → chunk → Voyage embeddings            │
-                                                                       │
-                 ┌─────────────┐   embed question → match_chunks()     │
-  question ────▶ │  /api/query  │◀──────────────────────────────────────┘
-                 └─────────────┘   top-k chunks
-                       │
-                       ▼  chunks as `document` blocks, citations: enabled
-                 ┌─────────────┐
-                 │  Claude API  │──▶  answer + grounded citations → UI
-                 └─────────────┘
+Annual reports and contracts are long, and searching for a keyword often misses the answer. A chatbot can answer quickly, but you can't tell whether it made something up. This app links its answers to the passage and page they came from, so you can check them yourself.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Upload PDF] --> B[Read each page<br/>and split into passages]
+    B --> C[(Postgres + pgvector)]
+    Q[Question] --> D[Find the closest passages<br/>in your documents]
+    C --> D
+    D --> E[Claude answers<br/>using those passages]
+    E --> F[Answer + citations<br/>linked to the PDF page]
 ```
 
-Code is split by stage:
+1. Each PDF is split one page at a time, so every passage has an exact page number.
+2. Your question is matched to the closest passages in your own documents.
+3. Claude gets only those passages, with its Citations feature turned on. If the answer isn't there, it is told to say so.
+4. Clicking a citation opens the PDF at that page and highlights the passage.
 
-| Path | Responsibility |
-|---|---|
-| `src/lib/ingestion/` | `pdf.ts` (per-page extraction), `chunk.ts` (recursive splitter), `ingest.ts` (orchestration + persistence) |
-| `src/lib/embeddings/` | provider interface + `voyage.ts` / `openai.ts` REST wrappers, selected by `EMBEDDING_PROVIDER` |
-| `src/lib/retrieval/` | `search.ts` — embed query, call the `match_chunks` SQL function |
-| `src/lib/generation/` | `prompt.ts` (grounding + refusal rules), `answer.ts` (Citations API call + citation mapping) |
-| `src/app/api/` | route handlers: `ingest`, `query`, `documents`, `documents/[id]`, `documents/[id]/file`, `health` |
-| `src/components/` | `UploadDropzone`, `DocumentList`, `AnswerBubble`, `CitationsPanel`, `SourceViewer` + `PdfView` |
-| `db/migrations/` | schema: `documents`, `document_files`, `pages`, `chunks` + `match_chunks()` |
+## Results
 
-## Tech
-
-- **Next.js 16** (App Router) · **TypeScript** · **Tailwind CSS v4**
-- **@anthropic-ai/sdk** — answer generation with the native Citations API
-- **Voyage AI** (`voyage-3.5`, default) or **OpenAI** for embeddings — no
-  Anthropic embeddings endpoint exists; chosen via `EMBEDDING_PROVIDER`
-- **Postgres + pgvector** — deploy-friendly vector store (Supabase in
-  production; any pgvector Postgres locally)
-- **pg** for data access, **unpdf** for serverless PDF text extraction,
-  **react-pdf** for rendering cited pages, **zod** for env + request validation
-
----
-
-## Setup
-
-### 1. Prerequisites
-
-- Node.js 20+
-- A pgvector-capable Postgres. Any one of:
-  - **Postgres.app** (macOS) — ships with pgvector, nothing to install
-  - `docker compose up -d` using the bundled `docker-compose.yml`
-  - A hosted Postgres (e.g. Supabase)
-- An **Anthropic API key**
-- A **Voyage AI API key** (or an OpenAI key if you set `EMBEDDING_PROVIDER=openai`)
-
-### 2. Install
+**Tests:** 97 pass against a real local database. The answer, embedding and PDF steps are mocked in the tests that use the database, so they cost nothing.
 
 ```bash
+npm test
+```
+
+Without the local database settings, 63 tests run and the database tests are skipped. To run them all, finish the quick start, then:
+
+```bash
+APP_RUNTIME_PASSWORD=<your password> \
+SUPABASE_LOCAL_SECRET_KEY=<SECRET_KEY from supabase status> \
+npm test
+```
+
+**There is no answer-quality eval yet.** I tried five questions on the 4-page sample PDF on 2026-12-22. Four answers were correct, and the app correctly said it couldn't find the fifth. One of the correct answers came back without a citation. Five questions on a short, simple file is a quick check, not proof of accuracy.
+
+## One hard problem
+
+**How do you make sure one user can never see another user's documents?**
+
+Checking ownership in the app isn't enough, because one forgotten filter would leak data. So the database checks too, using Postgres row-level security, and the app connects with a limited role that can't switch it off.
+
+The catch was connection reuse. After one request sets the current user, that setting later comes back as an empty string instead of null, and converting it to an ID crashes the query. The policies treat both cases as "no user", so they return nothing. The tests remove the app's own filters on purpose and confirm the database still blocks access. See [`0004_enable_rls.sql`](db/migrations/0004_enable_rls.sql) and [`rlsPolicies.test.ts`](tests/rlsPolicies.test.ts).
+
+## Quick start
+
+Needs Node.js 20.9 or newer, Docker, the [Supabase CLI](https://supabase.com/docs/guides/local-development), an [Anthropic API key](https://platform.claude.com/) and a [Voyage AI key](https://dashboard.voyageai.com/).
+
+```bash
+git clone https://github.com/billcammz-vibe/document-intelligence.git
+cd document-intelligence
 npm install
-cp .env.example .env.local
+supabase start                 # prints the local PUBLISHABLE_KEY
+cp .env.example .env.local     # add your keys and choose an app_runtime password
 ```
 
-Fill in `.env.local`:
-
-```ini
-DATABASE_URL="postgresql://<user>@localhost:5432/document_intelligence"
-ANTHROPIC_API_KEY="sk-ant-..."
-EMBEDDING_PROVIDER="voyage"
-VOYAGE_API_KEY="pa-..."
-EMBEDDING_MODEL="voyage-3.5"
-EMBEDDING_DIMENSIONS="1024"
-```
-
-> `EMBEDDING_DIMENSIONS` must match the model. `voyage-3.5`, `voyage-3-large`,
-> and `voyage-finance-2` are all 1024; OpenAI `text-embedding-3-small` is 1536.
-> The migration reads this value to size the `vector` column — if you change it
-> later, run `npm run db:reset`.
-
-### 3. Create the database & schema
+Create the tables and the app's limited database role:
 
 ```bash
-# create the database once (skip if it already exists / you use docker-compose)
-createdb document_intelligence
-
 npm run db:migrate
-```
-
-### 4. Run
-
-```bash
+DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54342/postgres" \
+APP_RUNTIME_PASSWORD="<the password you chose>" \
+node scripts/provision-app-runtime.mjs
 npm run dev
-# http://localhost:3000
 ```
 
-Upload a PDF, wait for its status to turn **Ready**, then ask a question. The
-top-right of the header shows the models in use; a banner appears if any
-required env var is missing.
+Open <http://localhost:3000>, create an account, and upload [`docs/sample-annual-report.pdf`](docs/sample-annual-report.pdf). It describes a made-up company with made-up numbers. Try "What were total net sales, and how did they change?"
 
-### Test documents
+## Tech choices
 
-There's no watch folder — upload through the app's dropzone. `sample-docs/`
-is a local (git-ignored) place to keep test files. Good public filings:
-
-| Document | Where |
+| Choice | Why |
 |---|---|
-| Berkshire Hathaway shareholder letter (short, prose-heavy — great for Q&A) | <https://www.berkshirehathaway.com/letters/2023ltr.pdf> |
-| Apple Inc. FY2024 Form 10-K | [investor.apple.com](https://investor.apple.com) → SEC Filings, or SEC EDGAR (CIK 0000320193) |
-| A credit agreement / contract exhibit | [SEC EDGAR full-text search](https://efts.sec.gov/LATEST/search-index?q=%22credit+agreement%22) → any filing's exhibits |
+| Next.js + TypeScript | One project for the pages and the API |
+| Claude Citations | Answers come back tied to the passages they used |
+| Postgres + pgvector | Files, text, search and access rules live in one place |
+| Supabase Auth | Sign-in works with the same database |
+| Voyage AI | Turns text into searchable vectors. OpenAI also works |
 
-Example questions:
+## Known limits
 
-- *"What were total net sales and how did they change year over year?"*
-- *"Summarize the key risk factors related to supply chain."*
-- *"What does the agreement say about termination and notice periods?"*
-- Ask something not in the document — it should decline rather than answer.
+- Scanned PDFs don't work, because there is no OCR.
+- Citations point to a whole passage of up to about 1,000 characters, not the exact sentence.
+- Claude sometimes answers without a citation. The app then treats a correct answer as not found.
+- A citation shows where an answer came from. It doesn't prove the answer is right.
+- A sentence that runs across two pages gets split.
+- Highlighting can miss on pages with complex layouts.
+- If Voyage AI limits your requests, the app waits 30 seconds or more before retrying, with no message on screen.
+- There are no usage limits. Before putting this online, turn off public sign-ups or add limits, because every question costs money.
+- The script that creates the limited database role only runs locally, so hosting this needs extra setup.
 
-### Scripts
+## License
 
-| Command | Description |
-|---|---|
-| `npm run dev` | start the dev server |
-| `npm run build` / `npm start` | production build / serve |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm run db:migrate` | apply pending migrations |
-| `npm run db:reset` | drop app tables and re-apply from scratch |
-| `node scripts/smoke-ingest.mjs <file.pdf>` | test PDF parsing without a DB or keys |
-
----
-
-## Deploy to Vercel
-
-1. **Database — Supabase.** Create a project. In the SQL editor, enable
-   pgvector (`create extension if not exists vector;`), or just let the
-   migration do it. Copy the connection string from **Project Settings →
-   Database** (use the pooled `:6543` connection string for serverless).
-
-2. **Run the migration against Supabase** from your machine:
-
-   ```bash
-   DATABASE_URL="postgresql://postgres.<ref>:<pw>@aws-0-<region>.pooler.supabase.com:6543/postgres" \
-   EMBEDDING_DIMENSIONS=1024 \
-   npm run db:migrate
-   ```
-
-3. **Import the repo into Vercel.** Framework preset: Next.js (autodetected).
-
-4. **Set environment variables** in the Vercel project (Production + Preview):
-
-   | Variable | Value |
-   |---|---|
-   | `DATABASE_URL` | Supabase pooled connection string |
-   | `ANTHROPIC_API_KEY` | your key |
-   | `EMBEDDING_PROVIDER` | `voyage` |
-   | `VOYAGE_API_KEY` | your key |
-   | `EMBEDDING_MODEL` | `voyage-3.5` |
-   | `EMBEDDING_DIMENSIONS` | `1024` |
-
-5. **Deploy.** `/api/ingest` sets `maxDuration = 300` for large filings — that
-   ceiling requires a Vercel plan above Hobby (Hobby caps at 60s). On Hobby,
-   stick to documents under ~80 pages.
-
-Everything else (PDF storage, vectors, page text) lives in Postgres, so there's
-nothing else to provision.
-
----
-
-## Notes & trade-offs
-
-- **Chunks never span a page break**, so every chunk has an exact page number.
-  The cost is that a sentence split across pages is divided — fine for filings.
-- **Citations are grounded by construction.** Claude only ever sees the
-  retrieved passages as `document` blocks, and the Citations API returns the
-  exact `cited_text`; the app maps that back to `{document, page}`.
-- **Highlight matching** in the PDF viewer normalizes whitespace and matches
-  text-layer items against the cited span; on rare layout-heavy pages a phrase
-  may not highlight even though the page and citation are correct.
-- **Model** defaults to `claude-sonnet-5`; change `ANTHROPIC_MODEL` to switch.
+All rights reserved. The code is public for viewing only. See [LICENSE](LICENSE).
