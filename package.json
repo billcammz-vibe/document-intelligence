@@ -20,7 +20,7 @@
     "@supabase/supabase-js": "^2.120.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.43.0",
-    "next": "^16.3.4",
+    "next": "^16.5.3",
     "pg": "^8.23.0",
     "pgvector": "^0.3.0",
     "react": "^19.3.0",
@@ -33,7 +33,7 @@
     "tailwind-merge": "^3.6.0",
     "unist-util-visit": "^5.1.0",
     "unpdf": "^1.8.1",
-    "zod": "^4.6.1"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
